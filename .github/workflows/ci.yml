@@ -1003,6 +1003,35 @@ jobs:
           BROKEN_LINK: ${{ steps.broken-link.outcome }}
         run: test "$BROKEN_LINK" = failure
 
+  # Read only: the test saves no entry. Several Java versions go into the key on one line
+  gradle-configuration-cache:
+    name: gradle-configuration-cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/gradle-configuration-cache
+        id: configuration-cache
+        with:
+          java-version: |
+            17
+            25
+          cache-read-only: 'true'
+
+      - name: Check the key
+        env:
+          KEY: ${{ steps.configuration-cache.outputs.key }}
+        run: |
+          expected="gradle-configuration-cache-v1|$RUNNER_OS-$RUNNER_ARCH|$GITHUB_WORKFLOW|$GITHUB_JOB|java-17-25|$GITHUB_SHA"
+          echo "$KEY"
+          test "$KEY" = "$expected"
+
   # arm64 runner: the native image is checked against the architecture it is compiled for
   setup-graalvm:
     name: setup-graalvm

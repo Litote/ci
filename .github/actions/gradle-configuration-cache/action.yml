@@ -1,0 +1,53 @@
+name: Gradle configuration cache
+description: >
+  Keeps the configuration cache of the build in the working directory between the runs of the same job. Used by
+  setup-gradle and setup-graalvm, after gradle/actions/setup-gradle and with its cache-encryption-key
+
+inputs:
+  java-version:
+    description: Java version of the job, part of the cache key. Several versions, one per line, are allowed
+    required: true
+  cache-read-only:
+    description: When 'true', the cache is restored but not saved
+    required: true
+
+outputs:
+  key:
+    description: Key under which the cache is saved
+    value: ${{ steps.key.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    # gradle/actions/setup-gradle restores the configuration cache only on an exact match of the Gradle User Home cache,
+    # whose key holds the commit: never on a new commit. This cache is restored from the latest entry of the same job,
+    # and written like the Gradle cache. Gradle reuses an entry only when the fingerprint of its inputs is unchanged, and
+    # computes the configuration again otherwise. On a new run of the same commit, setup-gradle restores the directory
+    # too: this restore then overwrites it with the same files. A cache key cannot hold a comma
+    - name: Configuration cache key
+      id: key
+      shell: bash
+      env:
+        WORKFLOW: ${{ github.workflow }}
+        JOB: ${{ github.job }}
+        JAVA_VERSION: ${{ inputs.java-version }}
+      run: |
+        prefix="gradle-configuration-cache-v1|$RUNNER_OS-$RUNNER_ARCH|${WORKFLOW//,/_}|${JOB//,/_}|java-${JAVA_VERSION//$'\n'/-}|"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the configuration cache
+      if: inputs.cache-read-only == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .gradle/configuration-cache
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+
+    - name: Restore and save the configuration cache
+      if: inputs.cache-read-only != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .gradle/configuration-cache
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}

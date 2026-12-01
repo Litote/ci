@@ -45,35 +45,9 @@ runs:
         build-scan-publish: false
         cache-cleanup: never
 
-    # setup-gradle restores the configuration cache only on an exact match of the Gradle User Home cache, whose key holds
-    # the commit: never on a new commit. This cache is restored from the latest entry of the same job, and written like
-    # the Gradle cache. Gradle reuses an entry only when the fingerprint of its inputs is unchanged, and computes the
-    # configuration again otherwise. A cache key cannot hold a comma
-    - name: Configuration cache key
-      id: configuration-cache
+    - name: Configuration cache
       if: inputs.configuration-cache == 'true' && inputs.cache-encryption-key != ''
-      shell: bash
-      env:
-        WORKFLOW: ${{ github.workflow }}
-        JOB: ${{ github.job }}
-        JAVA_VERSION: ${{ inputs.java-version }}
-      run: |
-        prefix="gradle-configuration-cache-v1|$RUNNER_OS-$RUNNER_ARCH|${WORKFLOW//,/_}|${JOB//,/_}|java-${JAVA_VERSION//$'\n'/-}|"
-        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
-        echo "key=$prefix$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-
-    - name: Restore the configuration cache
-      if: steps.configuration-cache.outputs.key != '' && inputs.cache-read-only == 'true'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: $/.github/actions/gradle-configuration-cache
       with:
-        path: .gradle/configuration-cache
-        key: ${{ steps.configuration-cache.outputs.key }}
-        restore-keys: ${{ steps.configuration-cache.outputs.prefix }}
-
-    - name: Restore and save the configuration cache
-      if: steps.configuration-cache.outputs.key != '' && inputs.cache-read-only != 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .gradle/configuration-cache
-        key: ${{ steps.configuration-cache.outputs.key }}
-        restore-keys: ${{ steps.configuration-cache.outputs.prefix }}
+        java-version: ${{ inputs.java-version }}
+        cache-read-only: ${{ inputs.cache-read-only }}
