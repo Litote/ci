@@ -18,7 +18,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 
 | Action | Purpose |
 |---|---|
-| `setup-gradle` | Sets up the JDK and Gradle with the shared cache settings |
+| `setup-gradle` | Sets up the JDK and Gradle with the shared cache settings. With `cache-encryption-key`, keeps the configuration cache between the runs of a job, so that a new commit reuses it when its build configuration is unchanged |
 | `detect-changes` | Tells whether the pull request or the pushed commits change code: by default the files of a Gradle build, including its wrapper, properties and resources. Needs a checkout with `fetch-depth: 0` |
 | `sonar-gradle` | Runs the aggregated JaCoCo report and the SonarCloud analysis. Does nothing without a token |
 | `app-token` | Creates a GitHub App token for the current repository only, `contents: write` by default. Takes the App ID or the client ID, and refuses an empty set of permissions, which would grant every permission of the App |
@@ -39,6 +39,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `docker-publish` | Builds a multi-platform Docker image with its provenance and SBOM, and pushes it to GitHub Container Registry |
 | `setup-mkdocs` | Sets up Python and installs MkDocs Material, pinned with hashes in the action, and hides its MkDocs 2 notice |
 | `setup-graalvm` | Sets up GraalVM with native-image, and Gradle with the cache settings of `setup-gradle` |
+| `gradle-configuration-cache` | Keeps the configuration cache of the build between the runs of a job. Used by `setup-gradle` and `setup-graalvm` |
 | `check-native-arch` | Fails when a native Linux (ELF) binary is not built for the expected architecture (`arm64` by default) |
 
 A project that needs services or steps between the build and the analysis uses the composite actions in its own job,

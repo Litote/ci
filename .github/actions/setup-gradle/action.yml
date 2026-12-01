@@ -15,6 +15,13 @@ inputs:
     required: false
     default: ${{ github.event.repository != null && github.ref_name != github.event.repository.default_branch }}
 
+  configuration-cache:
+    description: >
+      When 'true', the configuration cache of the build in the working directory is kept between runs of the same job,
+      and Gradle reuses it when the inputs of the configuration are unchanged. Needs cache-encryption-key
+    required: false
+    default: 'true'
+
 runs:
   using: composite
   steps:
@@ -37,3 +44,10 @@ runs:
         dependency-graph: disabled
         build-scan-publish: false
         cache-cleanup: never
+
+    - name: Configuration cache
+      if: inputs.configuration-cache == 'true' && inputs.cache-encryption-key != ''
+      uses: $/.github/actions/gradle-configuration-cache
+      with:
+        java-version: ${{ inputs.java-version }}
+        cache-read-only: ${{ inputs.cache-read-only }}
