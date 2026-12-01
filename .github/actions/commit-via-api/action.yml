@@ -24,10 +24,18 @@ inputs:
     required: false
     default: ''
 
+outputs:
+  sha:
+    description: >
+      Commit created on the branch, empty when nothing was committed. Reading the branch right after the commit may
+      still return its former head
+    value: ${{ steps.commit.outputs.sha }}
+
 runs:
   using: composite
   steps:
     - name: Commit via API
+      id: commit
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
@@ -149,3 +157,4 @@ runs:
           cat "$UPDATE_ERROR" >&2
           exit 1
         fi
+        echo "sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"

@@ -481,7 +481,8 @@ jobs:
           ln -s new.txt work/link
 
       # A message starting with @, which --field would read as a file
-      - uses: $/.github/actions/commit-via-api
+      - id: commit-via-api
+        uses: $/.github/actions/commit-via-api
         if: steps.secrets.outputs.available == 'true'
         with:
           token: ${{ steps.token.outputs.token }}
@@ -495,10 +496,11 @@ jobs:
         if: steps.secrets.outputs.available == 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          BRANCH: ${{ steps.branch.outputs.name }}
           BASE: ${{ steps.branch.outputs.base }}
+          HEAD: ${{ steps.commit-via-api.outputs.sha }}
         run: |
-          HEAD=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq '.object.sha')
+          # The commit from the action rather than the branch head, which the API may still return as the base
+          test -n "$HEAD"
           gh api "repos/$GITHUB_REPOSITORY/git/commits/$HEAD" \
             --jq '[.message, .parents[0].sha, .verification.verified] | @tsv' > "$RUNNER_TEMP/commit.tsv"
           diff <(printf '%s\t%s\t%s\n' '@ci-test' "$BASE" true) "$RUNNER_TEMP/commit.tsv"
