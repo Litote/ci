@@ -32,7 +32,9 @@ runs:
         JOB: ${{ github.job }}
         JAVA_VERSION: ${{ inputs.java-version }}
       run: |
-        prefix="gradle-configuration-cache-v1|$RUNNER_OS-$RUNNER_ARCH|${WORKFLOW//,/_}|${JOB//,/_}|java-${JAVA_VERSION//$'\n'/-}|"
+        # one version per line, joined with -: a block scalar ends with a newline, which must not add an empty version
+        versions=$(printf '%s\n' "$JAVA_VERSION" | awk 'NF { printf "%s%s", sep, $1; sep = "-" }')
+        prefix="gradle-configuration-cache-v1|$RUNNER_OS-$RUNNER_ARCH|${WORKFLOW//,/_}|${JOB//,/_}|java-${versions//,/_}|"
         echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
         echo "key=$prefix$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
