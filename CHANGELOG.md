@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0](https://github.com/Litote/ci/compare/v0.16.0...v0.17.0) (2026-12-03)
+
+
+### Features
+
+* commit-via-api outputs the sha of the commit it creates ([#66](https://github.com/Litote/ci/issues/66)) ([5a2a8f1](https://github.com/Litote/ci/commit/5a2a8f16af4b9dffaa90aa765696754131b5a21d))
+* setup-gradle and setup-graalvm keep the configuration cache between the runs of a job ([#65](https://github.com/Litote/ci/issues/65)) ([b5681b2](https://github.com/Litote/ci/commit/b5681b2704ee7accc16879e3b3de36e7f4a5f442))
+
 ## [0.16.0](https://github.com/Litote/ci/compare/v0.15.0...v0.16.0) (2026-11-26)
 
 
