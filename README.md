@@ -31,6 +31,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `check-docker-digest` | Tells whether a pull request only changes the digests of the same Docker tags |
 | `setup-flutter` | Sets up Flutter, pinned to the exact version of `.flutter-version` |
 | `setup-terraform` | Sets up Terraform, pinned to an exact version, and runs `terraform init` with the committed lock file only |
+| `aws-credentials` | Assumes an IAM role through GitHub OIDC for the next steps of the job. Refuses a role that is not an IAM role ARN, such as the empty value of a secret the run cannot read, and names the session after the repository and the run, for CloudTrail |
 | `release-please` | Runs release-please with a GitHub App token, and exposes `release_created` and `tag_name` |
 | `set-release-version` | Writes the version of a release tag to `VERSION_NAME` in `gradle.properties`, on Linux and macOS |
 | `set-gradle-jvm-args` | Writes `org.gradle.jvmargs` to `gradle.properties`, and adds the line when it is missing, on Linux and macOS |
@@ -203,13 +204,15 @@ limited to the current repository, with `contents: write` unless set otherwise:
 
 `setup-terraform` runs `terraform init -lockfile=readonly`: commit `.terraform.lock.hcl`, with the hashes of every
 platform that runs Terraform (`terraform providers lock -platform=linux_amd64 -platform=darwin_arm64`). The credentials of
-the backend and of the providers are set up before it, as they differ between jobs:
+the backend and of the providers are set up before it, as they differ between jobs. `aws-credentials` sets them up for
+AWS, in a job with the `id-token: write` permission:
 
 ```yaml
-      - uses: aws-actions/configure-aws-credentials@<sha> # vX.Y.Z
+      - uses: Litote/ci/.github/actions/aws-credentials@<sha> # vX.Y.Z
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+          # optional: role-duration-seconds (default 3600)
 
       - uses: Litote/ci/.github/actions/setup-terraform@<sha> # vX.Y.Z
         with:
