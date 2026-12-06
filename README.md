@@ -13,6 +13,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `flutter-update-goldens.yml` | Regenerates the Flutter golden files on macOS in a job without write access, then commits them from another job, opens a pull request and runs the CI on it | `actions: write`, `contents: write`, `pull-requests: write` |
 | `dependabot-commit-guard.yml` | Fails when a commit of a Dependabot pull request is not signed by GitHub, or when a commit added to it does not come from the bot, or changes other paths than the given ones | `contents: read`, `pull-requests: read` |
 | `dependabot-auto-merge.yml` | Approves and merges the minor and patch updates of the given Dependabot ecosystems, and the Docker digest bumps of the same tag, once the required checks pass | `contents: read`, `pull-requests: read` |
+| `update-versions.yml` | Runs a script of the caller that updates the versions Dependabot does not follow, with the highest release published 7 days ago at least, and keeps a pull request of these changes | `contents: read` |
 
 ## Composite actions
 
@@ -22,7 +23,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `detect-changes` | Tells whether the pull request or the pushed commits change code: by default the files of a Gradle build, including its wrapper, properties and resources. Needs a checkout with `fetch-depth: 0` |
 | `sonar-gradle` | Runs the aggregated JaCoCo report and the SonarCloud analysis. Does nothing without a token |
 | `app-token` | Creates a GitHub App token for the current repository only, `contents: write` by default. Takes the App ID or the client ID, and refuses an empty set of permissions, which would grant every permission of the App |
-| `commit-via-api` | Commits local changes through the GitHub API, so that GitHub signs the commit. Keeps the executable bit and the symbolic links. Does nothing when the branch already has this content, or when it no longer matches `expected-head`. Its `sha` output is the commit created, empty when nothing was committed |
+| `commit-via-api` | Commits local changes through the GitHub API, so that GitHub signs the commit. Keeps the executable bit and the symbolic links. Does nothing when the branch already has this content, or when it no longer matches `expected-head`. With `base`, commits on top of `base` and moves the branch to this commit, for a branch recomputed from the default branch. Its `sha` output is the commit created, empty when nothing was committed |
 | `upload-regenerated-files` | Hands regenerated files over to another job, so that the job that runs the build needs no secret. Leaves out the files that git ignores. Runs on Linux and macOS |
 | `apply-regenerated-files` | Copies the given paths of `upload-regenerated-files` to the working directory, in the job that commits them |
 | `check-abi-additions` | Keeps the regenerated ABI dumps whose changes only add non abstract members, and restores the others from the index, in the job that commits them |
@@ -246,7 +247,7 @@ request, those of forks included:
         working-directory: infra
 ```
 
-The Terraform version is bumped here, in the `terraform-version` default: Dependabot does not update it.
+The Terraform version is bumped here, in the `terraform-version` default: Dependabot does not update it, `pinned-versions.yml` does (see below).
 
 `docker-publish` builds for `linux/amd64` and `linux/arm64` by default. The tags are rules of
 [docker/metadata-action](https://github.com/docker/metadata-action#tags-input), which also sets the OCI labels; `latest`
@@ -332,7 +333,51 @@ publish it in its release workflow:
         run: mcp-publisher validate server.json
 ```
 
-The `mcp-publisher` version is bumped here, in the `version` default: Dependabot does not update it.
+The `mcp-publisher` version is bumped here, in the `version` default: Dependabot does not update it, `pinned-versions.yml` does.
+
+`update-versions.yml` updates the versions that Dependabot does not follow, such as a tool downloaded by a Dockerfile,
+in a pull request whose CI tests them. The script of the caller knows the files: it changes them, and prints one line
+per change, such as `resvg 0.50.0 → 0.51.0`. It sources `$UPDATE_VERSIONS_LIB`, whose `latest_release <repository>`
+gives the tag of the highest stable release of a GitHub repository published `cooldown-days` ago at least (7 by
+default), as with the cooldown of Dependabot: a release published since does not hold it back. `newer <version>
+<current>` compares two versions. On the default branch, the changes are committed on top of it, and the pull request
+of the branch is opened or updated; it is left as it is when it already has them, and closed when there is nothing left
+to change. On a pull request, the changes are only shown, which checks the script. The commit and the pull request use
+a GitHub App token, so that the CI runs on them:
+
+```yaml
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/scripts/update-versions.sh
+
+permissions: {}
+
+jobs:
+  update-versions:
+    permissions:
+      contents: read
+    uses: Litote/ci/.github/workflows/update-versions.yml@<sha> # vX.Y.Z
+    with:
+      script: .github/scripts/update-versions.sh
+      # the files the script may change, committed to the pull request
+      paths: Dockerfile native/Dockerfile
+      # optional: branch (default update-versions), title, cooldown-days (default 7)
+    secrets:
+      RELEASE_PLEASE_APP_ID: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+      RELEASE_PLEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
+```
+
+The token of the pull request cannot change the workflows: keep the versions out of `.github/workflows`.
+
+In this repository, `pinned-versions.yml` calls it with `.github/scripts/update-pinned-versions.sh`, which bumps the
+tools pinned in the input defaults of the composite actions (Terraform, `mcp-publisher`). A project gets them with the
+next release of these actions, through its own Dependabot update. A tool pinned in the default of an input is added to
+this script, and its action to `paths`.
 
 `zizmor.yml` takes an optional `config` input, the path of a zizmor configuration file.
 

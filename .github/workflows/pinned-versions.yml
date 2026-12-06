@@ -1,0 +1,35 @@
+name: Pinned versions
+
+# Dependabot updates the actions, not the versions of the tools given as input defaults of the composite actions
+# (Terraform, mcp-publisher): update-versions.yml bumps them each week in a pull request (branch pinned-versions),
+# whose CI tests the new versions.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  # shows the bumps, without the pull request
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/pinned-versions.yml
+      - .github/workflows/update-versions.yml
+      - .github/scripts/update-pinned-versions.sh
+      - .github/actions/setup-terraform/action.yml
+      - .github/actions/install-mcp-publisher/action.yml
+      - .github/actions/commit-via-api/action.yml
+
+permissions: {}
+
+jobs:
+  update-versions:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/update-versions.yml
+    with:
+      script: .github/scripts/update-pinned-versions.sh
+      paths: .github/actions/setup-terraform/action.yml .github/actions/install-mcp-publisher/action.yml
+      branch: pinned-versions
+      title: 'build(deps): bump the tool versions pinned in the actions'
+    secrets:
+      RELEASE_PLEASE_APP_ID: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+      RELEASE_PLEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}

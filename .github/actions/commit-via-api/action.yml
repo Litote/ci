@@ -2,7 +2,7 @@ name: Commit via API
 description: >
   Commits the local changes of the given paths on top of a branch through the GitHub API, so that GitHub signs the commit.
   Does nothing when the branch already has this content, or when it no longer matches expected-head, even when it moves
-  during the commit
+  during the commit. With base, commits them on top of base instead, and moves the branch to this commit
 
 inputs:
   token:
@@ -21,6 +21,15 @@ inputs:
     description: >
       Branch head the changes were computed from. Nothing is committed when the branch has moved or no longer exists:
       the changes would be stale, and the push that moved the branch triggers its own run
+    required: false
+    default: ''
+  base:
+    description: >
+      Commit the local changes were made on, such as the checked out commit of the default branch, for a branch that a
+      workflow recomputes from it. The commit is made on top of base rather than of the branch, which is created, or
+      moved to it in a single update even when it does not descend from its former head: a pull request of the branch
+      stays open, as its head never becomes a commit of its base. Does nothing when the branch already has this
+      content. Not with expected-head
     required: false
     default: ''
 
@@ -44,7 +53,12 @@ runs:
         COMMIT_PATHS: ${{ inputs.paths }}
         MESSAGE: ${{ inputs.message }}
         EXPECTED_HEAD: ${{ inputs.expected-head }}
+        BASE: ${{ inputs.base }}
       run: |
+        if [[ -n "$BASE" && -n "$EXPECTED_HEAD" ]]; then
+          echo "::error::base and expected-head cannot be given together"
+          exit 1
+        fi
         read -ra PATHS <<< "$COMMIT_PATHS"
         ENTRIES="$RUNNER_TEMP/tree-entries.tsv"
         : > "$ENTRIES"
@@ -82,14 +96,19 @@ runs:
 
         # The branch head comes from the API: the local HEAD may be another branch
         REF_ERROR="$RUNNER_TEMP/ref-error.txt"
-        if ! PARENT_SHA=$(gh api "repos/$REPOSITORY/git/ref/heads/$BRANCH" --jq '.object.sha' 2> "$REF_ERROR"); then
+        if ! BRANCH_SHA=$(gh api "repos/$REPOSITORY/git/ref/heads/$BRANCH" --jq '.object.sha' 2> "$REF_ERROR"); then
           if [[ -n "$EXPECTED_HEAD" ]] && grep -q 'HTTP 404' "$REF_ERROR"; then
             echo "The branch no longer exists, nothing to commit."
             exit 0
           fi
-          cat "$REF_ERROR" >&2
-          exit 1
+          if [[ -n "$BASE" ]] && grep -q 'HTTP 404' "$REF_ERROR"; then
+            BRANCH_SHA=""
+          else
+            cat "$REF_ERROR" >&2
+            exit 1
+          fi
         fi
+        PARENT_SHA="${BASE:-$BRANCH_SHA}"
 
         if [[ -n "$EXPECTED_HEAD" && "$PARENT_SHA" != "$EXPECTED_HEAD" ]]; then
           echo "The branch moved from $EXPECTED_HEAD to $PARENT_SHA, these changes are stale."
@@ -130,6 +149,17 @@ runs:
         # Files taken from the branch also show up as changes: without this check, a commit
         # that triggers this workflow again would be followed by empty commits, forever
         if [[ "$TREE_SHA" == "$CURRENT_TREE" ]]; then
+          if [[ -n "$BASE" ]]; then
+            echo "The base already has this content, nothing to commit."
+          else
+            echo "The branch already has this content."
+          fi
+          exit 0
+        fi
+        # Recomputed from base: the branch is left as it is when it already has this content, rather than replaced by
+        # an equal commit that would trigger its workflows again
+        if [[ -n "$BASE" && -n "$BRANCH_SHA" ]] &&
+          [[ "$(gh api "repos/$REPOSITORY/git/commits/$BRANCH_SHA" --jq '.tree.sha')" == "$TREE_SHA" ]]; then
           echo "The branch already has this content."
           exit 0
         fi
@@ -140,6 +170,18 @@ runs:
           --raw-field tree="$TREE_SHA" \
           --raw-field "parents[]=$PARENT_SHA" \
           --jq '.sha')
+
+        if [[ -n "$BASE" ]]; then
+          if [[ -n "$BRANCH_SHA" ]]; then
+            gh api "repos/$REPOSITORY/git/refs/heads/$BRANCH" --method PATCH \
+              --raw-field sha="$COMMIT_SHA" --field force=true --silent
+          else
+            gh api "repos/$REPOSITORY/git/refs" \
+              --raw-field ref="refs/heads/$BRANCH" --raw-field sha="$COMMIT_SHA" --silent
+          fi
+          echo "sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
 
         # The branch can move between the read of its head and this update, which then fails with HTTP 422
         UPDATE_ERROR="$RUNNER_TEMP/update-error.txt"
