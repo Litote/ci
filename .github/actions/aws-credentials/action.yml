@@ -26,8 +26,9 @@ runs:
         ROLE: ${{ inputs.role-to-assume }}
         REGION: ${{ inputs.aws-region }}
       run: |
-        # empty when the secret is not available to the run (fork, Dependabot) or is misspelled
-        if [[ ! "$ROLE" =~ ^arn:aws[a-z-]*:iam::[0-9]{12}:role/ ]]; then
+        # empty when the secret is not available to the run (fork, Dependabot) or is misspelled; anchored at both ends, so
+        # that a value pasted with a trailing space or newline is refused here too
+        if [[ ! "$ROLE" =~ ^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$ ]]; then
           echo "::error::role-to-assume is not the ARN of an IAM role: is the secret available to this run?"
           exit 1
         fi

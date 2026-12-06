@@ -946,6 +946,16 @@ jobs:
           role-to-assume: arn:aws:iam::123456789012:user/deploy
           aws-region: eu-west-3
 
+      # pasted with a trailing newline
+      - uses: $/.github/actions/aws-credentials
+        id: trailing-newline
+        continue-on-error: true
+        with:
+          role-to-assume: "arn:aws:iam::123456789012:role/deploy\n"
+          aws-region: eu-west-3
+
+      # Only checks that the action fails: configure-aws-credentials, which requires aws-region, would refuse it too, and
+      # exports nothing before, so the message of the action is not checked
       - uses: $/.github/actions/aws-credentials
         id: empty-region
         continue-on-error: true
@@ -957,10 +967,12 @@ jobs:
         env:
           EMPTY_ROLE: ${{ steps.empty-role.outcome }}
           INVALID_ROLE: ${{ steps.invalid-role.outcome }}
+          TRAILING_NEWLINE: ${{ steps.trailing-newline.outcome }}
           EMPTY_REGION: ${{ steps.empty-region.outcome }}
         run: |
           test "$EMPTY_ROLE" = failure
           test "$INVALID_ROLE" = failure
+          test "$TRAILING_NEWLINE" = failure
           test "$EMPTY_REGION" = failure
           test -z "${AWS_REGION:-}"
 
