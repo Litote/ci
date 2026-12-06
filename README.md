@@ -30,7 +30,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `check-excluded-dependencies` | Tells whether a dependency of a Dependabot pull request matches one of the given glob patterns |
 | `check-docker-digest` | Tells whether a pull request only changes the digests of the same Docker tags |
 | `setup-flutter` | Sets up Flutter, pinned to the exact version of `.flutter-version` |
-| `setup-terraform` | Sets up Terraform, pinned to an exact version, and runs `terraform init` with the committed lock file only |
+| `setup-terraform` | Sets up Terraform, pinned to an exact version, and runs `terraform init` with the committed lock file only, with or without the backend |
 | `aws-credentials` | Assumes an IAM role through GitHub OIDC for the next steps of the job. Refuses a role that is not an IAM role ARN, such as the empty value of a secret the run cannot read, and names the session after the repository and the run, for CloudTrail |
 | `release-please` | Runs release-please with a GitHub App token, and exposes `release_created` and `tag_name` |
 | `set-release-version` | Writes the version of a release tag to `VERSION_NAME` in `gradle.properties`, on Linux and macOS |
@@ -218,6 +218,32 @@ AWS, in a job with the `id-token: write` permission:
       - uses: Litote/ci/.github/actions/setup-terraform@<sha> # vX.Y.Z
         with:
           state-bucket: ${{ vars.TF_STATE_BUCKET }}
+```
+
+With `backend: 'false'`, `setup-terraform` runs `terraform init -backend=false`: neither state nor credentials, enough
+for `terraform validate`. A Dependabot pull request cannot read the secrets, so its plan is skipped: this job checks
+in it, without AWS, that the lock file, the providers and the Terraform version of this repository agree with the
+configuration, for a bump of the providers as for a bump of these actions. It needs no secret, and runs on every pull
+request, those of forks included:
+
+```yaml
+  terraform-validate:
+    name: Terraform validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+
+      - uses: Litote/ci/.github/actions/setup-terraform@<sha> # vX.Y.Z
+        with:
+          backend: 'false'
+
+      - run: terraform validate
+        working-directory: infra
 ```
 
 The Terraform version is bumped here, in the `terraform-version` default: Dependabot does not update it.
