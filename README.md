@@ -42,6 +42,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `setup-graalvm` | Sets up GraalVM with native-image, and Gradle with the cache settings of `setup-gradle` |
 | `gradle-configuration-cache` | Keeps the configuration cache of the build between the runs of a job. Used by `setup-gradle` and `setup-graalvm` |
 | `check-native-arch` | Fails when a native Linux (ELF) binary is not built for the expected architecture (`arm64` by default) |
+| `install-mcp-publisher` | Installs `mcp-publisher`, the CLI of the MCP registry, on the `PATH`, after checking its Sigstore signature |
 
 A project that needs services or steps between the build and the analysis uses the composite actions in its own job,
 instead of `gradle-check.yml`.
@@ -291,6 +292,21 @@ rather than deploy binaries that cannot start. Dependabot updates the GraalVM se
           working-directory: lambda/build/native/nativeCompile
           binaries: bootstrap libaws-crt-jni.so
 ```
+
+`install-mcp-publisher` downloads `mcp-publisher` for the OS (Linux or macOS) and the architecture of the runner, and
+checks with cosign that it was built by the release workflow of
+[modelcontextprotocol/registry](https://github.com/modelcontextprotocol/registry), at the tag of the version. The
+binary is put on the `PATH`, outside the workspace, to validate the `server.json` of a project in its CI, and to
+publish it in its release workflow:
+
+```yaml
+      - uses: Litote/ci/.github/actions/install-mcp-publisher@<sha> # vX.Y.Z
+
+      - name: Validate server.json
+        run: mcp-publisher validate server.json
+```
+
+The `mcp-publisher` version is bumped here, in the `version` default: Dependabot does not update it.
 
 `zizmor.yml` takes an optional `config` input, the path of a zizmor configuration file.
 

@@ -1,0 +1,56 @@
+name: Install mcp-publisher
+description: Installs the CLI of the MCP registry on the PATH, after checking its Sigstore signature
+
+inputs:
+  version:
+    description: Release of modelcontextprotocol/registry
+    required: false
+    default: v1.8.21
+  release-workflow:
+    description: Workflow of modelcontextprotocol/registry that signs its releases, as expected in the Sigstore identity
+    required: false
+    default: .github/workflows/release.yml
+
+runs:
+  using: composite
+  steps:
+    - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+    - name: Install mcp-publisher
+      shell: bash
+      env:
+        MCP_PUBLISHER_VERSION: ${{ inputs.version }}
+        RELEASE_WORKFLOW: ${{ inputs.release-workflow }}
+      # GITHUB_PATH gets a fixed directory of RUNNER_TEMP, with nothing from the inputs or the event in it
+      run: | # zizmor: ignore[github-env]
+        case "$RUNNER_OS" in
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          *) echo "::error::install-mcp-publisher does not support $RUNNER_OS runners"; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::install-mcp-publisher does not support $RUNNER_ARCH runners"; exit 1 ;;
+        esac
+
+        # outside the workspace: nothing is left in the checkout of the project, even when the check fails
+        download_dir="$(mktemp -d "$RUNNER_TEMP/mcp-publisher-download.XXXXXX")"
+        trap 'rm -rf "$download_dir"' EXIT
+        cd "$download_dir"
+
+        archive="mcp-publisher_${os}_${arch}.tar.gz"
+        base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+        curl --proto =https --proto-redir =https --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+        curl --proto =https --proto-redir =https --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+        cosign verify-blob \
+          --bundle "$archive.sigstore.json" \
+          --certificate-identity "https://github.com/modelcontextprotocol/registry/${RELEASE_WORKFLOW}@refs/tags/${MCP_PUBLISHER_VERSION}" \
+          --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+          "$archive"
+        tar xzf "$archive" mcp-publisher
+
+        install_dir="$RUNNER_TEMP/mcp-publisher"
+        mkdir -p "$install_dir"
+        mv mcp-publisher "$install_dir/mcp-publisher"
+        echo "$install_dir" >> "$GITHUB_PATH"

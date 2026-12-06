@@ -1019,6 +1019,75 @@ jobs:
           UNLOCKED: ${{ steps.unlocked.outcome }}
         run: test "$UNLOCKED" = failure
 
+  # each runner downloads the archive of its own OS and architecture: running the binary checks it
+  install-mcp-publisher:
+    name: install-mcp-publisher (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # a release signed by another workflow than the expected one must fail
+      - uses: $/.github/actions/install-mcp-publisher
+        id: other-workflow
+        continue-on-error: true
+        with:
+          release-workflow: .github/workflows/other.yml
+
+      # no release at all must fail
+      - uses: $/.github/actions/install-mcp-publisher
+        id: unknown-version
+        continue-on-error: true
+        with:
+          version: v0.0.0-missing
+
+      - name: Check the rejected cases
+        env:
+          OTHER_WORKFLOW: ${{ steps.other-workflow.outcome }}
+          UNKNOWN_VERSION: ${{ steps.unknown-version.outcome }}
+        run: |
+          test "$OTHER_WORKFLOW" = failure
+          test "$UNKNOWN_VERSION" = failure
+          if command -v mcp-publisher; then
+            echo "::error::mcp-publisher is installed by a rejected case"
+            exit 1
+          fi
+
+      - uses: $/.github/actions/install-mcp-publisher
+
+      - name: Check the workspace is left untouched
+        run: test -z "$(git status --porcelain --ignored)"
+
+      - name: Create the server descriptions
+        run: |
+          cat > valid.server.json << 'EOF'
+          {
+            "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+            "name": "org.example/server",
+            "description": "Example server",
+            "version": "1.2.3",
+            "packages": [{"registryType": "oci", "identifier": "ghcr.io/example/server:1.2.3", "transport": {"type": "stdio"}}]
+          }
+          EOF
+          jq 'del(.version)' valid.server.json > invalid.server.json
+
+      - name: Validate the server descriptions
+        run: |
+          mcp-publisher validate valid.server.json
+          if mcp-publisher validate invalid.server.json; then
+            echo "::error::A server without version is valid"
+            exit 1
+          fi
+
   setup-mkdocs:
     name: setup-mkdocs
     runs-on: ubuntu-latest
