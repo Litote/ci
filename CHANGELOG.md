@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.18.0](https://github.com/Litote/ci/compare/v0.17.0...v0.18.0) (2026-12-06)
+
+
+### Features
+
+* aws-credentials assumes an AWS role through OIDC, and refuses a role that is not an IAM role ARN ([#72](https://github.com/Litote/ci/issues/72)) ([8d9de59](https://github.com/Litote/ci/commit/8d9de59eae9dc40b5b9ab9f5f4a41b4f92a60cc6))
+* install-mcp-publisher installs the CLI of the MCP registry, after checking its Sigstore signature ([#73](https://github.com/Litote/ci/issues/73)) ([5fccf3f](https://github.com/Litote/ci/commit/5fccf3f0d1b8ee8240f239cd9412cc0579954052))
+* setup-terraform runs terraform init without backend when backend is 'false' ([#76](https://github.com/Litote/ci/issues/76)) ([5f224f9](https://github.com/Litote/ci/commit/5f224f9116583e3fa536cc61bb375d47ecc024ce))
+* update-versions keeps a pull request of the versions that Dependabot does not follow ([#75](https://github.com/Litote/ci/issues/75)) ([7ab2d73](https://github.com/Litote/ci/commit/7ab2d73384d6b48922c3e46d051003572d635c2a))
+
 ## [0.17.0](https://github.com/Litote/ci/compare/v0.16.0...v0.17.0) (2026-12-03)
 
 
