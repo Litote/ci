@@ -921,6 +921,49 @@ jobs:
           fi
           diff <(printf '%s\n' 'jacocoAggregatedReport --no-configuration-cache' "$SONAR") "$RUNNER_TEMP/gradlew.log"
 
+  # No AWS account here: only the rejected cases, refused before configure-aws-credentials, which exports the region
+  # before assuming the role
+  aws-credentials:
+    name: aws-credentials
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      # the value of a secret the run cannot read
+      - uses: $/.github/actions/aws-credentials
+        id: empty-role
+        continue-on-error: true
+        with:
+          role-to-assume: ''
+          aws-region: eu-west-3
+
+      - uses: $/.github/actions/aws-credentials
+        id: invalid-role
+        continue-on-error: true
+        with:
+          role-to-assume: arn:aws:iam::123456789012:user/deploy
+          aws-region: eu-west-3
+
+      - uses: $/.github/actions/aws-credentials
+        id: empty-region
+        continue-on-error: true
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/deploy
+          aws-region: ''
+
+      - name: Check the rejected cases
+        env:
+          EMPTY_ROLE: ${{ steps.empty-role.outcome }}
+          INVALID_ROLE: ${{ steps.invalid-role.outcome }}
+          EMPTY_REGION: ${{ steps.empty-region.outcome }}
+        run: |
+          test "$EMPTY_ROLE" = failure
+          test "$INVALID_ROLE" = failure
+          test "$EMPTY_REGION" = failure
+          test -z "${AWS_REGION:-}"
+
   setup-terraform:
     name: setup-terraform
     runs-on: ubuntu-latest
