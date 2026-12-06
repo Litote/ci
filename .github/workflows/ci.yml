@@ -544,12 +544,88 @@ jobs:
           HEAD: ${{ steps.commit.outputs.head }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq '.object.sha')" = "$HEAD"
 
-      - name: Delete the branch
+      # With base, on a branch that does not exist yet: created with a commit on top of base
+      - id: on-base
+        uses: $/.github/actions/commit-via-api
+        if: steps.secrets.outputs.available == 'true'
+        with:
+          token: ${{ steps.token.outputs.token }}
+          branch: ${{ steps.branch.outputs.name }}-base
+          paths: work
+          message: 'test: on base'
+          base: ${{ steps.branch.outputs.base }}
+
+      # Recomputed with the same content: the branch is left as it is
+      - id: on-base-same
+        uses: $/.github/actions/commit-via-api
+        if: steps.secrets.outputs.available == 'true'
+        with:
+          token: ${{ steps.token.outputs.token }}
+          branch: ${{ steps.branch.outputs.name }}-base
+          paths: work
+          message: 'test: on base, same content'
+          base: ${{ steps.branch.outputs.base }}
+
+      - name: Change a file once more
+        if: steps.secrets.outputs.available == 'true'
+        run: echo newest > work/new.txt
+
+      # Recomputed with another content: a new commit on top of base, which replaces the former one
+      - id: on-base-again
+        uses: $/.github/actions/commit-via-api
+        if: steps.secrets.outputs.available == 'true'
+        with:
+          token: ${{ steps.token.outputs.token }}
+          branch: ${{ steps.branch.outputs.name }}-base
+          paths: work
+          message: 'test: on base again'
+          base: ${{ steps.branch.outputs.base }}
+
+      - id: base-and-expected-head
+        uses: $/.github/actions/commit-via-api
+        if: steps.secrets.outputs.available == 'true'
+        continue-on-error: true
+        with:
+          token: ${{ steps.token.outputs.token }}
+          branch: ${{ steps.branch.outputs.name }}-base
+          paths: work
+          message: 'test: rejected'
+          base: ${{ steps.branch.outputs.base }}
+          expected-head: ${{ steps.branch.outputs.base }}
+
+      - name: Check the commits on base
+        if: steps.secrets.outputs.available == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BASE: ${{ steps.branch.outputs.base }}
+          FIRST: ${{ steps.on-base.outputs.sha }}
+          SAME: ${{ steps.on-base-same.outputs.sha }}
+          AGAIN: ${{ steps.on-base-again.outputs.sha }}
+          REJECTED: ${{ steps.base-and-expected-head.outcome }}
+          BRANCH: ${{ steps.branch.outputs.name }}-base
+        run: |
+          test -n "$FIRST"
+          test -z "$SAME"
+          test -n "$AGAIN"
+          test "$AGAIN" != "$FIRST"
+          test "$REJECTED" = failure
+          for COMMIT in "$FIRST" "$AGAIN"; do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$COMMIT" --jq '.parents | map(.sha) | join(" ")')" = "$BASE"
+          done
+          CONTENT=$(gh api "repos/$GITHUB_REPOSITORY/contents/work/new.txt?ref=$AGAIN" --jq '.content' | base64 --decode)
+          test "$CONTENT" = newest
+          # moved to the second commit, which does not descend from the first one
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq '.object.sha')" = "$AGAIN"
+
+      - name: Delete the branches
         if: always() && steps.branch.outputs.name != ''
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           BRANCH: ${{ steps.branch.outputs.name }}
-        run: gh api "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" --method DELETE
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" --method DELETE
+          # absent when the steps with base did not run
+          gh api "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH-base" --method DELETE || true
 
   # The checks of dependabot-auto-merge.yml that decide a merge: the digest-only detection, against patches in the
   # format of the pull request files API, and the glob patterns of exclude-dependencies
@@ -1004,9 +1080,12 @@ jobs:
         with:
           working-directory: work/no-provider
 
+      # the default of the action, bumped by pinned-versions.yml, whose token cannot change the workflows
       - name: Check the Terraform version
         working-directory: work/no-provider
-        run: terraform version -json | jq -e '.terraform_version == "1.16.7"'
+        run: |
+          expected="$(yq -e '.inputs."terraform-version".default' "$GITHUB_WORKSPACE/.github/actions/setup-terraform/action.yml")"
+          terraform version -json | jq -e --arg expected "$expected" '.terraform_version == $expected'
 
       # without .terraform.lock.hcl, init must not resolve the provider
       - uses: $/.github/actions/setup-terraform

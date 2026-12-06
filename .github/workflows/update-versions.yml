@@ -1,0 +1,183 @@
+name: Update versions
+
+# Updates the versions that Dependabot does not follow, in a pull request whose CI tests them. The caller gives the
+# script that knows its files; this workflow gives it the release to take, and keeps the pull request.
+#
+# The script runs at the root of the repository, with bash. It changes the files, and prints one line per change, such
+# as "resvg 0.50.0 → 0.51.0", nothing when all is up to date. It sources "$UPDATE_VERSIONS_LIB" for:
+#   latest_release REPOSITORY   tag of the highest stable release of a GitHub repository published COOLDOWN_DAYS ago
+#                               at least, as with the cooldown of Dependabot: a newer release does not hold it back
+#   newer VERSION CURRENT       whether VERSION is higher than CURRENT, with or without the v of the tags
+# GH_TOKEN is set for gh, with the contents read permission.
+#
+# On the default branch, the changes are committed on top of it to the branch of the pull request, which is opened
+# or updated, and left as it is when it already has these changes. Its pull request is closed when there is nothing
+# left to change. Elsewhere, on a pull request for instance, the changes are only shown.
+
+on:
+  workflow_call:
+    inputs:
+      script:
+        description: Path of the script that updates the versions
+        type: string
+        required: true
+      paths:
+        description: Space-separated paths of the files that the script may change, committed to the pull request
+        type: string
+        required: true
+      branch:
+        description: Branch of the pull request
+        type: string
+        required: false
+        default: update-versions
+      title:
+        description: Title of the pull request, and message of its commit
+        type: string
+        required: false
+        default: 'build(deps): bump the versions not followed by Dependabot'
+      cooldown-days:
+        description: Days since the publication of a release before it is taken
+        type: number
+        required: false
+        default: 7
+    secrets:
+      # not needed when the changes are only shown
+      RELEASE_PLEASE_APP_ID:
+        required: false
+      RELEASE_PLEASE_APP_PRIVATE_KEY:
+        required: false
+
+permissions: {}
+
+jobs:
+  update:
+    name: update
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      group: update-versions-${{ inputs.branch }}-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update the versions
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCRIPT: ${{ inputs.script }}
+          COMMIT_PATHS: ${{ inputs.paths }}
+          COOLDOWN_DAYS: ${{ inputs.cooldown-days }}
+        run: |
+          export UPDATE_VERSIONS_LIB="$RUNNER_TEMP/update-versions-lib.sh"
+          export COOLDOWN_DAYS
+          cat > "$UPDATE_VERSIONS_LIB" << 'EOF'
+          # Functions of update-versions.yml for its scripts
+
+          # latest_release REPOSITORY: tag of the highest stable release (x.y.z, with or without v) of a GitHub
+          # repository published COOLDOWN_DAYS ago at least. By version rather than by date: a project can publish a
+          # patch of an older line after a newer one
+          latest_release() {
+            local cutoff tag
+            cutoff="$(date -u -d "-${COOLDOWN_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
+            tag="$(gh api --paginate "repos/$1/releases?per_page=100" \
+              --jq ".[] | select((.draft or .prerelease | not) and .published_at <= \"$cutoff\") | .tag_name" |
+              { grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1)"
+            if [[ -z "$tag" ]]; then
+              echo "error: no stable release of $1 published ${COOLDOWN_DAYS} days ago at least" >&2
+              return 1
+            fi
+            echo "$tag"
+          }
+
+          # newer VERSION CURRENT: whether VERSION is higher than CURRENT, with or without the v of the tags
+          newer() {
+            [[ "${1#v}" != "${2#v}" && "$(printf '%s\n' "${1#v}" "${2#v}" | sort -V | tail -n 1)" == "${1#v}" ]]
+          }
+          EOF
+
+          read -ra PATHS <<< "$COMMIT_PATHS"
+          bash "$SCRIPT" > "$RUNNER_TEMP/changes.txt"
+
+          # a change outside the paths would be left out of the pull request
+          excludes=()
+          for path in "${PATHS[@]}"; do
+            excludes+=(":(exclude)$path")
+          done
+          outside="$(git status --porcelain --untracked-files=all -- . "${excludes[@]}")"
+          if [[ -n "$outside" ]]; then
+            echo "::error::$SCRIPT changed files outside of the paths:"
+            echo "$outside"
+            exit 1
+          fi
+
+          changed="$(git status --porcelain --untracked-files=all -- "${PATHS[@]}")"
+          if [[ -n "$changed" && ! -s "$RUNNER_TEMP/changes.txt" ]]; then
+            echo "::error::$SCRIPT changed files without printing the changes"
+            exit 1
+          fi
+          if [[ -z "$changed" && -s "$RUNNER_TEMP/changes.txt" ]]; then
+            echo "::error::$SCRIPT printed changes without changing files"
+            exit 1
+          fi
+
+          if [[ -n "$changed" ]]; then
+            sed 's/^/- /' "$RUNNER_TEMP/changes.txt" | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/changes.md"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff
+          else
+            echo "All up to date." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A GitHub App token rather than GITHUB_TOKEN: its pull requests and commits trigger the CI
+      - uses: $/.github/actions/app-token
+        id: app-token
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        with:
+          app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # on top of the default branch, as checked out, rather than of the former head of the branch
+      - name: Commit the versions
+        if: steps.app-token.outcome == 'success' && steps.update.outputs.changed == 'true'
+        uses: $/.github/actions/commit-via-api
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          branch: ${{ inputs.branch }}
+          paths: ${{ inputs.paths }}
+          message: ${{ inputs.title }}
+          base: ${{ github.sha }}
+
+      - name: Pull request
+        if: steps.app-token.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          CHANGED: ${{ steps.update.outputs.changed }}
+          BRANCH: ${{ inputs.branch }}
+          TITLE: ${{ inputs.title }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          PR="$(gh pr list --head "$BRANCH" --base "$DEFAULT_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [[ "$CHANGED" != true ]]; then
+            if [[ -n "$PR" ]]; then
+              gh pr close "$PR" --delete-branch --comment "Nothing left to update on $DEFAULT_BRANCH: $RUN_URL"
+            fi
+            exit 0
+          fi
+
+          body="$(cat "$RUNNER_TEMP/changes.md")
+
+          Versions that Dependabot does not follow, updated by $RUN_URL."
+          if [[ -n "$PR" ]]; then
+            gh pr edit "$PR" --body "$body"
+          else
+            gh pr create --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$TITLE" --body "$body"
+          fi
