@@ -222,12 +222,14 @@ AWS, in a job with the `id-token: write` permission:
 With `backend: 'false'`, `setup-terraform` runs `terraform init -backend=false`: neither state nor credentials, enough
 for `terraform validate`. A Dependabot pull request cannot read the secrets, so its plan is skipped: this job checks
 in it, without AWS, that the lock file, the providers and the Terraform version of this repository agree with the
-configuration, for a bump of the providers as for a bump of these actions:
+configuration, for a bump of the providers as for a bump of these actions. It needs no secret, and runs on every pull
+request, those of forks included:
 
 ```yaml
   terraform-validate:
-    if: github.actor == 'dependabot[bot]'
+    name: Terraform validate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
