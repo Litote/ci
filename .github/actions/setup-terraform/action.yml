@@ -16,6 +16,12 @@ inputs:
     description: Exact Terraform version
     required: false
     default: '1.16.7'
+  backend:
+    description: >
+      When 'false', runs terraform init -backend=false: no state nor credentials, enough for terraform validate, for
+      instance in a Dependabot pull request, which cannot read the secrets. state-bucket must then be empty
+    required: false
+    default: 'true'
   terraform-wrapper:
     description: When 'true', wraps the terraform binary to expose stdout, stderr and the exit code as step outputs
     required: false
@@ -35,9 +41,25 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         STATE_BUCKET: ${{ inputs.state-bucket }}
+        BACKEND: ${{ inputs.backend }}
       run: |
         args=(-input=false -lockfile=readonly)
-        if [[ -n "$STATE_BUCKET" ]]; then
-          args+=("-backend-config=bucket=$STATE_BUCKET")
-        fi
+        case "$BACKEND" in
+          true)
+            if [[ -n "$STATE_BUCKET" ]]; then
+              args+=("-backend-config=bucket=$STATE_BUCKET")
+            fi
+            ;;
+          false)
+            if [[ -n "$STATE_BUCKET" ]]; then
+              echo "::error::state-bucket is given with backend: false"
+              exit 1
+            fi
+            args+=(-backend=false)
+            ;;
+          *)
+            echo "::error::backend is '$BACKEND', not 'true' or 'false'"
+            exit 1
+            ;;
+        esac
         terraform init "${args[@]}"

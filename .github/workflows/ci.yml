@@ -990,8 +990,9 @@ jobs:
 
       - name: Create the configurations
         run: |
-          mkdir -p work/no-provider work/unlocked
+          mkdir -p work/no-provider work/unlocked work/s3-backend
           echo 'terraform {}' > work/no-provider/main.tf
+          printf '%s\n' 'terraform {' '  backend "s3" {}' '}' > work/s3-backend/main.tf
           printf '%s\n' \
             'terraform {' \
             '  required_providers {' \
@@ -1014,10 +1015,49 @@ jobs:
         with:
           working-directory: work/unlocked
 
+      # without credentials, init of the S3 backend fails, unless the backend is left out
+      - uses: $/.github/actions/setup-terraform
+        id: s3-backend
+        continue-on-error: true
+        with:
+          working-directory: work/s3-backend
+
+      - uses: $/.github/actions/setup-terraform
+        with:
+          working-directory: work/s3-backend
+          backend: 'false'
+
+      - name: Validate without backend
+        working-directory: work/s3-backend
+        run: terraform validate
+
+      # a state bucket has no meaning without backend
+      - uses: $/.github/actions/setup-terraform
+        id: bucket-without-backend
+        continue-on-error: true
+        with:
+          working-directory: work/s3-backend
+          backend: 'false'
+          state-bucket: bucket
+
+      - uses: $/.github/actions/setup-terraform
+        id: invalid-backend
+        continue-on-error: true
+        with:
+          working-directory: work/s3-backend
+          backend: 'no'
+
       - name: Check the rejected cases
         env:
           UNLOCKED: ${{ steps.unlocked.outcome }}
-        run: test "$UNLOCKED" = failure
+          S3_BACKEND: ${{ steps.s3-backend.outcome }}
+          BUCKET_WITHOUT_BACKEND: ${{ steps.bucket-without-backend.outcome }}
+          INVALID_BACKEND: ${{ steps.invalid-backend.outcome }}
+        run: |
+          test "$UNLOCKED" = failure
+          test "$S3_BACKEND" = failure
+          test "$BUCKET_WITHOUT_BACKEND" = failure
+          test "$INVALID_BACKEND" = failure
 
   setup-mkdocs:
     name: setup-mkdocs
