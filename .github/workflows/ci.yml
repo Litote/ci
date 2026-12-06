@@ -980,20 +980,15 @@ jobs:
 
       - name: Create the server descriptions
         run: |
-          printf '%s\n' \
-            '{' \
-            '  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",' \
-            '  "name": "org.example/server",' \
-            '  "description": "Example server",' \
-            '  "version": "1.2.3",' \
-            '  "packages": [' \
-            '    {' \
-            '      "registryType": "oci",' \
-            '      "identifier": "ghcr.io/example/server:1.2.3",' \
-            '      "transport": { "type": "stdio" }' \
-            '    }' \
-            '  ]' \
-            '}' > valid.server.json
+          cat > valid.server.json << 'EOF'
+          {
+            "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+            "name": "org.example/server",
+            "description": "Example server",
+            "version": "1.2.3",
+            "packages": [{"registryType": "oci", "identifier": "ghcr.io/example/server:1.2.3", "transport": {"type": "stdio"}}]
+          }
+          EOF
           jq 'del(.version)' valid.server.json > invalid.server.json
 
       - name: Validate the server descriptions
