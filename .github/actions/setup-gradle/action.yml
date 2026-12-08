@@ -31,6 +31,29 @@ runs:
         java-version: ${{ inputs.java-version }}
         distribution: temurin
 
+    # cache-cleanup: never below leaves the Gradle User Home without any limit: its build cache grows on every run, and
+    # Gradle distributions that the build no longer uses stay in it. The key of the Gradle User Home entry changes every
+    # month instead, and the first run of a month starts from an empty Gradle User Home. The entries that setup-gradle
+    # extracts (dependencies, wrapper distributions, build cache) keep keys made from their content, and only the Gradle
+    # User Home entry lists them: the new one lists only those that the builds of the month use. The others are no
+    # longer read, and GitHub evicts them first. The entries that are still used keep their key and stay.
+    # Until a run on the default branch saves the entry of the month, the other runs, which only read the cache, start
+    # from an empty Gradle User Home too: for example the Dependabot pull requests of the 1st.
+    # setup-gradle does not document GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX: check that it still reads it when updating
+    # the action. Written to GITHUB_ENV, because the post step of setup-gradle, which saves the cache, reads it too. The
+    # month goes after a prefix that the job already set
+    - name: Gradle cache key of the month
+      shell: bash
+      # GITHUB_ENV gets the current month after the prefix of the job, with nothing from the inputs or the event in it
+      run: | # zizmor: ignore[github-env]
+        month=$(date -u +%Y-%m)
+        prefix=${GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX:-}
+        # a prefix that holds the month comes from an earlier setup-gradle or setup-graalvm of the job
+        case "$prefix" in
+          *"$month-"*) ;;
+          *) echo "GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX=$prefix$month-" >> "$GITHUB_ENV" ;;
+        esac
+
     # cache-cleanup: never prevents eviction of dependency metadata files
     # (.module files) that the configuration cache fingerprints. When the configuration
     # cache is reused, dependency resolution is skipped and those files are not "accessed",
