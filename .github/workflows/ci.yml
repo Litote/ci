@@ -1292,8 +1292,16 @@ jobs:
 
       - uses: $/.github/actions/setup-graalvm
 
+      # the month may have changed since setup-graalvm: the previous month is accepted too
       - name: Check the monthly Gradle cache key
-        run: test "$GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX" = "$(date -u +%Y-%m)-"
+        run: |
+          month=$(date -u +%Y-%m)
+          previous=$(date -u -d "$month-01 -1 day" +%Y-%m)
+          echo "$GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX"
+          case "$GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX" in
+            "$month-" | "$previous-") ;;
+            *) exit 1 ;;
+          esac
 
       - name: Compile a native image
         run: |

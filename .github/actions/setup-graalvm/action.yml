@@ -45,11 +45,15 @@ runs:
     # same monthly cache key as setup-gradle: see the comment there
     - name: Gradle cache key of the month
       shell: bash
-      # GITHUB_ENV gets the current month, with nothing from the inputs or the event in it
+      # GITHUB_ENV gets the current month after the prefix of the job, with nothing from the inputs or the event in it
       run: | # zizmor: ignore[github-env]
-        if [ -z "${GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX:-}" ]; then
-          echo "GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX=$(date -u +%Y-%m)-" >> "$GITHUB_ENV"
-        fi
+        month=$(date -u +%Y-%m)
+        prefix=${GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX:-}
+        # a prefix that holds the month comes from an earlier setup-gradle or setup-graalvm of the job
+        case "$prefix" in
+          *"$month-"*) ;;
+          *) echo "GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX=$prefix$month-" >> "$GITHUB_ENV" ;;
+        esac
 
     # same settings as setup-gradle: see the cache-cleanup comment there
     - name: Set up Gradle
