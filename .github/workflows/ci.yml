@@ -1292,6 +1292,9 @@ jobs:
 
       - uses: $/.github/actions/setup-graalvm
 
+      - name: Check the monthly Gradle cache key
+        run: test "$GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX" = "$(date -u +%Y-%m)-"
+
       - name: Compile a native image
         run: |
           mkdir -p work

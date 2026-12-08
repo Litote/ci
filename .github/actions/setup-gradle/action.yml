@@ -31,6 +31,22 @@ runs:
         java-version: ${{ inputs.java-version }}
         distribution: temurin
 
+    # cache-cleanup: never below leaves the Gradle User Home without any limit: its build cache grows on every run, and
+    # Gradle distributions that the build no longer uses stay in it. Its cache key changes every month instead: the
+    # first run of a month starts from an empty Gradle User Home, and GitHub evicts the entries of the previous month,
+    # which nothing reads any more. The entries that setup-gradle extracts (dependencies, wrapper distributions, build
+    # cache) keep keys made from their content, but only the Gradle User Home entry lists them: a new one restores none
+    # of the old ones. setup-gradle does not document GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX: check it when updating the
+    # action. Written to GITHUB_ENV, because the post step of setup-gradle, which saves the cache, reads it too. A prefix
+    # already set by the job is kept
+    - name: Gradle cache key of the month
+      shell: bash
+      # GITHUB_ENV gets the current month, with nothing from the inputs or the event in it
+      run: | # zizmor: ignore[github-env]
+        if [ -z "${GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX:-}" ]; then
+          echo "GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX=$(date -u +%Y-%m)-" >> "$GITHUB_ENV"
+        fi
+
     # cache-cleanup: never prevents eviction of dependency metadata files
     # (.module files) that the configuration cache fingerprints. When the configuration
     # cache is reused, dependency resolution is skipped and those files are not "accessed",
