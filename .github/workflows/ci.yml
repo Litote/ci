@@ -1360,3 +1360,44 @@ jobs:
           test "$WRONG_ARCHITECTURE" = failure
           test "$MISSING_BINARY" = failure
           test "$UNKNOWN_ARCHITECTURE" = failure
+
+  # The rewriting of the links of release-please, without the GitHub API of update-release-pull-requests.sh
+  release-please-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the links
+        env:
+          LINKS: .github/actions/release-please/pull-request-links.sh
+          URL: https://github.com/owner/repo
+        run: |
+          mkdir work
+          # a pull request (35) and an issue (12), a link of another repository, a link to another number
+          printf '%s\n' \
+            "* **deps:** bump ([#35]($URL/issues/35)) ([fd59e5b]($URL/commit/fd59e5b))" \
+            "* fix: closes [#12]($URL/issues/12) and [#35]($URL/issues/35)" \
+            "* other ([#7](https://github.com/other/repo/issues/7)) [#3]($URL/issues/4)" > work/notes.md
+          printf '%s\n' 12 35 > work/expected-numbers
+          bash "$LINKS" numbers "$URL" < work/notes.md | diff work/expected-numbers -
+
+          echo 35 > work/pull-requests
+          bash "$LINKS" link "$URL" work/pull-requests < work/notes.md > work/linked.md
+          printf '%s\n' \
+            "* **deps:** bump ([#35]($URL/pull/35)) ([fd59e5b]($URL/commit/fd59e5b))" \
+            "* fix: closes [#12]($URL/issues/12) and [#35]($URL/pull/35)" \
+            "* other ([#7](https://github.com/other/repo/issues/7)) [#3]($URL/issues/4)" | diff - work/linked.md
+
+          # restore gives back the text of release-please, which then finds the description unchanged
+          bash "$LINKS" restore "$URL" < work/linked.md | diff work/notes.md -
+
+          if bash "$LINKS" unknown "$URL" < work/notes.md; then
+            echo "::error::An unknown mode is accepted"
+            exit 1
+          fi

@@ -17,6 +17,15 @@ inputs:
     description: Path of the release-please manifest
     required: false
     default: .release-please-manifest.json
+  link-pull-requests:
+    description: >
+      'true' to link the pull requests of the release notes to their page: release-please links them to /issues/N, which
+      GitHub redirects to the pull request for an anonymous visitor only. The links of the open release pull requests
+      (description and changed CHANGELOG.md files) are rewritten after release-please, and the description is set back
+      before it, so that release-please only updates a release pull request when its notes change. The release notes
+      are read from the description of the merged pull request
+    required: false
+    default: 'true'
 
 outputs:
   release_created:
@@ -41,9 +50,29 @@ runs:
         permission-contents: write
         permission-pull-requests: write
 
+    # release-please compares the description of an open release pull request with the notes it writes, and pushes the
+    # release branch again when they differ: the description gets the links written by release-please back
+    - name: Restore the links of release-please
+      if: inputs.link-pull-requests == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        REPOSITORY: ${{ github.repository }}
+        REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+      run: bash "$GITHUB_ACTION_PATH/update-release-pull-requests.sh" restore
+
     - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
       id: release-please
       with:
         token: ${{ steps.app-token.outputs.token }}
         config-file: ${{ inputs.config-file }}
         manifest-file: ${{ inputs.manifest-file }}
+
+    - name: Link the pull requests of the release notes
+      if: inputs.link-pull-requests == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        REPOSITORY: ${{ github.repository }}
+        REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+      run: bash "$GITHUB_ACTION_PATH/update-release-pull-requests.sh" link
