@@ -33,7 +33,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `setup-flutter` | Sets up Flutter, pinned to the exact version of `.flutter-version` |
 | `setup-terraform` | Sets up Terraform, pinned to an exact version, and runs `terraform init` with the committed lock file only, with or without the backend |
 | `aws-credentials` | Assumes an IAM role through GitHub OIDC for the next steps of the job. Refuses a role that is not an IAM role ARN, such as the empty value of a secret the run cannot read, and names the session after the repository and the run, for CloudTrail |
-| `release-please` | Runs release-please with a GitHub App token, and exposes `release_created` and `tag_name` |
+| `release-please` | Runs release-please with a GitHub App token, and exposes `release_created` and `tag_name`. Links the pull requests of the release notes to `/pull/N` rather than `/issues/N` (`link-pull-requests`) |
 | `set-release-version` | Writes the version of a release tag to `VERSION_NAME` in `gradle.properties`, on Linux and macOS |
 | `set-gradle-jvm-args` | Writes `org.gradle.jvmargs` to `gradle.properties`, and adds the line when it is missing, on Linux and macOS |
 | `maven-central-publish` | Runs Gradle with the Maven Central credentials and the signing key |
