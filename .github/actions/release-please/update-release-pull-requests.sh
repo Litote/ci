@@ -26,6 +26,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 # Writes to $WORK/numbers the numbers of the given file that are pull requests
 pull_request_numbers() {
+  local file="$1"
   : > "$WORK/numbers"
   local number
   while IFS= read -r number; do
@@ -38,16 +39,18 @@ pull_request_numbers() {
         echo "$number" >> "$WORK/issues"
       fi
     fi
-  done < <(bash "$LINKS" numbers "$REPOSITORY_URL" < "$1")
+  done < <(bash "$LINKS" numbers "$REPOSITORY_URL" < "$file")
 }
 
 # Rewrites the file $1 to $2
 rewrite() {
+  local input="$1"
+  local output="$2"
   if [[ "$MODE" == link ]]; then
-    pull_request_numbers "$1"
-    bash "$LINKS" link "$REPOSITORY_URL" "$WORK/numbers" < "$1" > "$2"
+    pull_request_numbers "$input"
+    bash "$LINKS" link "$REPOSITORY_URL" "$WORK/numbers" < "$input" > "$output"
   else
-    bash "$LINKS" restore "$REPOSITORY_URL" < "$1" > "$2"
+    bash "$LINKS" restore "$REPOSITORY_URL" < "$input" > "$output"
   fi
 }
 
