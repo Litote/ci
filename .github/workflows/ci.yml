@@ -1248,6 +1248,46 @@ jobs:
           BROKEN_LINK: ${{ steps.broken-link.outcome }}
         run: test "$BROKEN_LINK" = failure
 
+  setup-node:
+    name: setup-node
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # a version that is not the default Node.js of the runner, and a project without dependencies
+      - name: Create the project
+        run: |
+          mkdir -p work/app
+          echo '22.11.0' > work/app/.nvmrc
+          echo '{"name": "app", "version": "1.0.0", "lockfileVersion": 3, "requires": true, "packages": {"": {"name": "app", "version": "1.0.0"}}}' > work/app/package-lock.json
+
+      - uses: $/.github/actions/setup-node
+        id: no-cache
+        with:
+          node-version-file: work/app/.nvmrc
+          cache: ''
+
+      - uses: $/.github/actions/setup-node
+        id: npm-cache
+        with:
+          node-version-file: work/app/.nvmrc
+          cache-dependency-path: work/app/package-lock.json
+
+      - name: Check the Node.js version
+        env:
+          NO_CACHE_VERSION: ${{ steps.no-cache.outputs.node-version }}
+          NPM_CACHE_VERSION: ${{ steps.npm-cache.outputs.node-version }}
+        run: |
+          test "$(node --version)" = v22.11.0
+          test "$NO_CACHE_VERSION" = v22.11.0
+          test "$NPM_CACHE_VERSION" = v22.11.0
+
   # Read only: the test saves no entry. Several Java versions go into the key on one line
   gradle-configuration-cache:
     name: gradle-configuration-cache
