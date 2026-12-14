@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.19.0](https://github.com/Litote/ci/compare/v0.18.0...v0.19.0) (2026-12-14)
+
+
+### Features
+
+* release-please links the pull requests of the release notes to their page ([#84](https://github.com/Litote/ci/issues/84)) ([7a6b173](https://github.com/Litote/ci/commit/7a6b173b033346c9f7f40da308e7ceab423b6220))
+* setup-gradle and setup-graalvm change the Gradle cache key every month, so that the never-cleaned cache does not grow without end ([#80](https://github.com/Litote/ci/issues/80)) ([397bdeb](https://github.com/Litote/ci/commit/397bdebaf1d6cd2b3a5368094fb09ca70a1ef448))
+* setup-node sets up Node.js at the version of .nvmrc, with the npm cache keyed on the given lock files ([#85](https://github.com/Litote/ci/issues/85)) ([9b8d65a](https://github.com/Litote/ci/commit/9b8d65a47d8fb9f278cbe1ddf233a18747c4d62e))
+
 ## [0.18.0](https://github.com/Litote/ci/compare/v0.17.0...v0.18.0) (2026-12-06)
 
 
