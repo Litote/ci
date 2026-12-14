@@ -1,0 +1,41 @@
+name: Set up Node.js
+description: >
+  Sets up Node.js, at the version of a file of the repository (.nvmrc by default), with the npm cache keyed on the
+  given lock files
+
+inputs:
+  node-version-file:
+    description: File that holds the Node.js version, such as .nvmrc, .node-version or package.json
+    required: false
+    default: .nvmrc
+  cache:
+    description: Package manager whose cache is kept between runs, npm, yarn or pnpm. Empty, no cache is kept
+    required: false
+    default: npm
+  cache-dependency-path:
+    description: >
+      Lock files that key the cache, one per line, wildcards allowed. Empty, the lock file at the root of the
+      repository
+    required: false
+    default: ''
+
+outputs:
+  node-version:
+    description: Installed Node.js version
+    value: ${{ steps.setup-node.outputs.node-version }}
+  cache-hit:
+    description: Whether the cache was found
+    value: ${{ steps.setup-node.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    # package-manager-cache: with cache empty, no cache either from the packageManager field of package.json
+    - name: Set up Node.js
+      id: setup-node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: ${{ inputs.node-version-file }}
+        cache: ${{ inputs.cache }}
+        package-manager-cache: ${{ inputs.cache != '' }}
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}

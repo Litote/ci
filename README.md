@@ -31,6 +31,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `check-excluded-dependencies` | Tells whether a dependency of a Dependabot pull request matches one of the given glob patterns |
 | `check-docker-digest` | Tells whether a pull request only changes the digests of the same Docker tags |
 | `setup-flutter` | Sets up Flutter, pinned to the exact version of `.flutter-version` |
+| `setup-node` | Sets up Node.js at the version of `.nvmrc`, with the npm cache keyed on the given lock files |
 | `setup-terraform` | Sets up Terraform, pinned to an exact version, and runs `terraform init` with the committed lock file only, with or without the backend |
 | `aws-credentials` | Assumes an IAM role through GitHub OIDC for the next steps of the job. Refuses a role that is not an IAM role ARN, such as the empty value of a secret the run cannot read, and names the session after the repository and the run, for CloudTrail |
 | `release-please` | Runs release-please with a GitHub App token, and exposes `release_created` and `tag_name`. Links the pull requests of the release notes to `/pull/N` rather than `/issues/N` (`link-pull-requests`) |
@@ -292,6 +293,18 @@ sed):
 sha=$(sed -n 's#.*Litote/ci/\.github/actions/setup-mkdocs@\([0-9a-f]\{40\}\).*#\1#p' .github/workflows/docs.yml | head -n 1)
 python3 -m pip install --only-binary ':all:' --require-hashes \
   -r "https://raw.githubusercontent.com/Litote/ci/${sha}/.github/actions/setup-mkdocs/requirements.txt"
+```
+
+`setup-node` installs the Node.js version of `.nvmrc` (`node-version-file`), and keeps the npm cache keyed on the lock
+files of `cache-dependency-path`, one per line, or on the lock file at the root of the repository by default. With
+`cache: ''`, no cache is kept. Dependabot updates the Node.js setup action here, once for every project:
+
+```yaml
+      - uses: Litote/ci/.github/actions/setup-node@<sha> # vX.Y.Z
+        with:
+          cache-dependency-path: |
+            ui/package-lock.json
+            web/package-lock.json
 ```
 
 `setup-graalvm` replaces `setup-gradle` in a job that compiles a native image: GraalVM CE 25 by default, and the
