@@ -5,7 +5,7 @@ inputs:
   version:
     description: Release of modelcontextprotocol/registry
     required: false
-    default: v1.8.21
+    default: v1.8.23
   release-workflow:
     description: Workflow of modelcontextprotocol/registry that signs its releases, as expected in the Sigstore identity
     required: false
