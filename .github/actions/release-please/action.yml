@@ -61,7 +61,7 @@ runs:
         REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
       run: bash "$GITHUB_ACTION_PATH/update-release-pull-requests.sh" restore
 
-    - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+    - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
       id: release-please
       with:
         token: ${{ steps.app-token.outputs.token }}
