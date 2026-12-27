@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/Litote/ci/compare/v0.20.0...v0.21.0) (2026-12-27)
+
+
+### Features
+
+* add the upload-pages action ([#101](https://github.com/Litote/ci/issues/101)) ([b38eac6](https://github.com/Litote/ci/commit/b38eac6accb66bc84890abee2865366674cdce1e))
+
 ## [0.20.0](https://github.com/Litote/ci/compare/v0.19.0...v0.20.0) (2026-12-27)
 
 
