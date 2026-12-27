@@ -7,7 +7,9 @@ description: >
 
 inputs:
   path:
-    description: Directory of the site to upload. Empty when a former job uploaded it
+    description: >
+      Directory of the site to upload, without its hidden files and directories (.well-known for example). Empty when a
+      former job uploaded it
     required: false
     default: ''
 
@@ -19,20 +21,40 @@ outputs:
 runs:
   using: composite
   steps:
+    # The artifacts of the former attempts stay in the run, and deploy-pages refuses two artifacts of the same name:
+    # a name per attempt lets a job that uploads the site run again
+    # https://github.com/actions/deploy-pages/issues/338
+    - name: Name the artifact
+      id: artifact
+      shell: bash
+      env:
+        SITE_PATH: ${{ inputs.path }}
+      run: |
+        if [[ -n "$SITE_PATH" ]]; then
+          echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+        else
+          echo "name=github-pages" >> "$GITHUB_OUTPUT"
+        fi
+
     - name: Upload the site
       if: inputs.path != ''
       uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
       with:
+        name: ${{ steps.artifact.outputs.name }}
         path: ${{ inputs.path }}
 
     # The artifact API is eventually consistent: deploy-pages may not see an artifact uploaded a moment earlier, and
-    # fails without retrying
+    # fails without retrying. The wait reads the REST API, and deploy-pages the internal artifact service: they are
+    # expected to agree, without a guarantee
     - name: Wait for the Pages artifact
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        ARTIFACT_NAME: ${{ steps.artifact.outputs.name }}
       run: bash "$GITHUB_ACTION_PATH/wait-for-artifact.sh"
 
     - name: Deploy to GitHub Pages
       id: deployment
       uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      with:
+        artifact_name: ${{ steps.artifact.outputs.name }}

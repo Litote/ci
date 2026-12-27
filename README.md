@@ -315,7 +315,8 @@ builds the site has no write access:
         uses: Litote/ci/.github/actions/deploy-pages@<sha> # vX.Y.Z
 ```
 
-In a single job, `path` uploads the site first. The job needs the same permissions and environment, and
+In a single job, `path` uploads the site first, without its hidden files. The artifact is named after the attempt, so
+that the job can run again: `actions/deploy-pages` refuses two artifacts of the same name in a run. The job needs the same permissions and environment, and
 `contents: read` for the checkout of a private repository:
 
 ```yaml
