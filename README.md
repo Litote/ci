@@ -41,6 +41,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `publish-draft-release` | Publishes a draft GitHub release as the latest one |
 | `docker-publish` | Builds a multi-platform Docker image with its provenance and SBOM, and pushes it to GitHub Container Registry |
 | `setup-mkdocs` | Sets up Python and installs MkDocs Material, pinned with hashes in the action, and hides its MkDocs 2 notice |
+| `upload-pages` | Uploads a site for `deploy-pages`, in the job that builds it. Names the artifact after the run attempt, so that the job can run again |
 | `deploy-pages` | Deploys a site to GitHub Pages, once the GitHub API lists its artifact: `actions/deploy-pages` fails without retrying when it does not see it yet. Uploads the site first with `path` |
 | `setup-graalvm` | Sets up GraalVM with native-image, and Gradle with the cache settings of `setup-gradle` |
 | `gradle-configuration-cache` | Keeps the configuration cache of the build between the runs of a job. Used by `setup-gradle` and `setup-graalvm` |
@@ -296,10 +297,27 @@ python3 -m pip install --only-binary ':all:' --require-hashes \
   -r "https://raw.githubusercontent.com/Litote/ci/${sha}/.github/actions/setup-mkdocs/requirements.txt"
 ```
 
-`deploy-pages` deploys the artifact that a former job uploaded with `actions/upload-pages-artifact`, so that the job that
-builds the site has no write access:
+`upload-pages` uploads the site in the job that builds it, and `deploy-pages` deploys it in another one, so that the
+job that builds the site has no write access. The artifact is named after the run attempt, since `actions/deploy-pages`
+refuses two artifacts of the same name in a run: the name goes from one job to the other through a job output, which
+stays right when only the deployment runs again. The artifact is kept for one day: after that, the build has to run
+again too. `upload-pages` leaves out the hidden files:
 
 ```yaml
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact-name: ${{ steps.upload.outputs.artifact-name }}
+    steps:
+      # checkout and build of the site
+
+      - id: upload
+        uses: Litote/ci/.github/actions/upload-pages@<sha> # vX.Y.Z
+        with:
+          path: build/site
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -313,11 +331,12 @@ builds the site has no write access:
     steps:
       - id: deployment
         uses: Litote/ci/.github/actions/deploy-pages@<sha> # vX.Y.Z
+        with:
+          artifact-name: ${{ needs.build.outputs.artifact-name }}
 ```
 
-In a single job, `path` uploads the site first, without its hidden files. The artifact is named after the attempt, so
-that the job can run again: `actions/deploy-pages` refuses two artifacts of the same name in a run. The job needs the same permissions and environment, and
-`contents: read` for the checkout of a private repository:
+In a single job, `path` uploads the site first, with `upload-pages`. The job needs the same permissions and environment
+as `deploy`, and `contents: read` for the checkout of a private repository:
 
 ```yaml
       - id: deployment

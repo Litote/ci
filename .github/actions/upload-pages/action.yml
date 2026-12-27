@@ -1,0 +1,31 @@
+name: Upload GitHub Pages
+description: >
+  Uploads a site as an artifact that deploy-pages deploys in a later job, so that the job that builds the site needs no
+  write access. Its artifact-name output goes to the artifact-name input of deploy-pages, through an output of the job
+
+inputs:
+  path:
+    description: Directory of the site to upload, without its hidden files and directories (.well-known for example)
+    required: true
+
+outputs:
+  artifact-name:
+    description: Name of the uploaded artifact
+    value: ${{ steps.artifact.outputs.name }}
+
+runs:
+  using: composite
+  steps:
+    # The artifacts of the former attempts stay in the run, and actions/deploy-pages refuses two artifacts of the same
+    # name: a name per attempt lets the job run again
+    # https://github.com/actions/deploy-pages/issues/338
+    - name: Name the artifact
+      id: artifact
+      shell: bash
+      run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+    - name: Upload the site
+      uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      with:
+        name: ${{ steps.artifact.outputs.name }}
+        path: ${{ inputs.path }}

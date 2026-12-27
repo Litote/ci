@@ -23,5 +23,5 @@ for ((attempt = 1; attempt <= ATTEMPTS; attempt++)); do
   fi
 done
 
-echo "::error::The $ARTIFACT_NAME artifact is still not listed, or has expired: was the site uploaded, and does the job have the actions: read permission?"
+echo "::error::The $ARTIFACT_NAME artifact is still not listed, or has expired: was the site uploaded, is artifact-name the output of upload-pages, and does the job have the actions: read permission?"
 exit 1
