@@ -1,9 +1,9 @@
 name: Deploy GitHub Pages
 description: >
   Deploys a site to GitHub Pages, once its artifact is listed by the GitHub API. With path, uploads the site first;
-  without it, deploys the artifact that upload-pages uploaded in a former job of the run, so that the
-  job that builds the site needs no write access. The job needs the github-pages environment and the actions: read,
-  pages: write and id-token: write permissions
+  without it, deploys the artifact that upload-pages uploaded in a former job of the run, given by artifact-name, so
+  that the job that builds the site needs no write access. The job needs the github-pages environment and the
+  actions: read, pages: write and id-token: write permissions
 
 inputs:
   path:
@@ -14,8 +14,8 @@ inputs:
     default: ''
   artifact-name:
     description: >
-      Name of the artifact that a former job uploaded: the artifact-name output of upload-pages. The default is the name
-      that actions/upload-pages-artifact gives. Ignored with path
+      Name of the artifact that a former job uploaded. Required after upload-pages, whose artifact-name output gives it:
+      the default is the name that actions/upload-pages-artifact gives. Ignored with path
     required: false
     default: github-pages
 
@@ -34,17 +34,13 @@ runs:
       with:
         path: ${{ inputs.path }}
 
-    # An empty name is an output that the job of upload-pages does not declare
     - name: Name the artifact
       id: artifact
       shell: bash
       env:
         ARTIFACT_NAME: ${{ inputs.path != '' && steps.upload.outputs.artifact-name || inputs.artifact-name }}
       run: |
-        if [[ -z "$ARTIFACT_NAME" ]]; then
-          echo "::error::artifact-name is empty: does the job that uploads the site declare it in its outputs?"
-          exit 1
-        fi
+        bash "$GITHUB_ACTION_PATH/check-artifact-name.sh" "$ARTIFACT_NAME"
         echo "name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
 
     # The artifact API is eventually consistent: deploy-pages may not see an artifact uploaded a moment earlier, and

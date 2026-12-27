@@ -300,7 +300,8 @@ python3 -m pip install --only-binary ':all:' --require-hashes \
 `upload-pages` uploads the site in the job that builds it, and `deploy-pages` deploys it in another one, so that the
 job that builds the site has no write access. The artifact is named after the run attempt, since `actions/deploy-pages`
 refuses two artifacts of the same name in a run: the name goes from one job to the other through a job output, which
-stays right when only the deployment runs again. `upload-pages` leaves out the hidden files:
+stays right when only the deployment runs again. The artifact is kept for one day: after that, the build has to run
+again too. `upload-pages` leaves out the hidden files:
 
 ```yaml
   build:

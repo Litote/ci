@@ -1458,7 +1458,28 @@ jobs:
           test "$ARTIFACT_NAME" = "github-pages-$GITHUB_RUN_ATTEMPT"
           bash .github/actions/deploy-pages/wait-for-artifact.sh
 
-      # Fails before any deployment
+      - name: Check the artifact names
+        env:
+          CHECK: .github/actions/deploy-pages/check-artifact-name.sh
+        run: |
+          bash "$CHECK" github-pages
+          bash "$CHECK" github-pages-12
+          rejected() {
+            local name="$1" message="$2" output
+            if output=$(bash "$CHECK" "$name"); then
+              echo "::error::The artifact name '$name' is accepted"
+              exit 1
+            fi
+            [[ "$output" == *"$message"* ]]
+          }
+          rejected '' 'artifact-name is empty'
+          rejected 'my site' 'only takes'
+          rejected 'a&b' 'only takes'
+
+      # Fails before any deployment. The time tells this check from the wait, which fails after 55 s
+      - name: Start the timer
+        run: echo "STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       - id: empty-name
         uses: $/.github/actions/deploy-pages
         continue-on-error: true
@@ -1468,4 +1489,6 @@ jobs:
       - name: Check the rejected case
         env:
           EMPTY_NAME: ${{ steps.empty-name.outcome }}
-        run: test "$EMPTY_NAME" = failure
+        run: |
+          test "$EMPTY_NAME" = failure
+          test "$(($(date +%s) - STARTED_AT))" -lt 30
