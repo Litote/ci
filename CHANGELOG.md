@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/Litote/ci/compare/v0.19.0...v0.20.0) (2026-12-27)
+
+
+### Features
+
+* add the deploy-pages action ([#99](https://github.com/Litote/ci/issues/99)) ([b6c575a](https://github.com/Litote/ci/commit/b6c575a58ce4fe1da82cab6bbae3e47ac8aaea60))
+
 ## [0.19.0](https://github.com/Litote/ci/compare/v0.18.0...v0.19.0) (2026-12-14)
 
 
