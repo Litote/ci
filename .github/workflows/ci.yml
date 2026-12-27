@@ -1399,3 +1399,57 @@ jobs:
             echo "::error::An unknown mode is accepted"
             exit 1
           fi
+
+  # The wait of deploy-pages, without a deployment: this repository has no GitHub Pages site
+  deploy-pages-wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the retries
+        env:
+          WAIT: .github/actions/deploy-pages/wait-for-artifact.sh
+          RETRY_DELAY: 0
+          ARTIFACT_NAME: github-pages-2
+        run: |
+          mkdir -p work/bin work/site
+          echo '<h1>Test</h1>' > work/site/index.html
+          # gh fails, then only lists an expired artifact, then a valid one too from the call number LISTED_AT.
+          # The arguments are: api <url> --jq <filter>
+          cat > work/bin/gh <<'EOF'
+          #!/usr/bin/env bash
+          echo call >> work/calls
+          calls=$(wc -l < work/calls)
+          if ((calls == 1)); then exit 1; fi
+          [[ "$2" == *'/artifacts?name=github-pages-2' ]] || exit 1
+          artifacts='{"expired":true}'
+          if ((calls >= LISTED_AT)); then artifacts+=',{"expired":false}'; fi
+          jq "$4" <<< "{\"artifacts\":[$artifacts]}"
+          EOF
+          chmod +x work/bin/gh
+
+          LISTED_AT=3 PATH="$PWD/work/bin:$PATH" bash "$WAIT"
+          test "$(wc -l < work/calls)" -eq 3
+
+          rm work/calls
+          if LISTED_AT=100 PATH="$PWD/work/bin:$PATH" bash "$WAIT"; then
+            echo "::error::A missing artifact is accepted"
+            exit 1
+          fi
+          test "$(wc -l < work/calls)" -eq 12
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: work/site
+
+      - name: Wait for a real artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/actions/deploy-pages/wait-for-artifact.sh

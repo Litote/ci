@@ -41,6 +41,7 @@ Reusable GitHub Actions workflows and composite actions shared by the Litote rep
 | `publish-draft-release` | Publishes a draft GitHub release as the latest one |
 | `docker-publish` | Builds a multi-platform Docker image with its provenance and SBOM, and pushes it to GitHub Container Registry |
 | `setup-mkdocs` | Sets up Python and installs MkDocs Material, pinned with hashes in the action, and hides its MkDocs 2 notice |
+| `deploy-pages` | Deploys a site to GitHub Pages, once the GitHub API lists its artifact: `actions/deploy-pages` fails without retrying when it does not see it yet. Uploads the site first with `path` |
 | `setup-graalvm` | Sets up GraalVM with native-image, and Gradle with the cache settings of `setup-gradle` |
 | `gradle-configuration-cache` | Keeps the configuration cache of the build between the runs of a job. Used by `setup-gradle` and `setup-graalvm` |
 | `check-native-arch` | Fails when a native Linux (ELF) binary is not built for the expected architecture (`arm64` by default) |
@@ -275,7 +276,7 @@ before `raw` ones by default. Set `priority=<n>` on the rule of the tag to run.
 `setup-mkdocs` installs the versions of its own `requirements.txt`, hashed and generated from `requirements.in`
 (`uv pip compile requirements.in --universal --generate-hashes -o requirements.txt`), so that a project keeps no
 requirements file for its documentation site. Dependabot updates them here: a project gets them with the next release
-of this repository. Each project keeps its build and its deployment:
+of this repository. Each project keeps its build, and deploys the site with `deploy-pages` (see below):
 
 ```yaml
       - uses: Litote/ci/.github/actions/setup-mkdocs@<sha> # vX.Y.Z
@@ -293,6 +294,36 @@ sed):
 sha=$(sed -n 's#.*Litote/ci/\.github/actions/setup-mkdocs@\([0-9a-f]\{40\}\).*#\1#p' .github/workflows/docs.yml | head -n 1)
 python3 -m pip install --only-binary ':all:' --require-hashes \
   -r "https://raw.githubusercontent.com/Litote/ci/${sha}/.github/actions/setup-mkdocs/requirements.txt"
+```
+
+`deploy-pages` deploys the artifact that a former job uploaded with `actions/upload-pages-artifact`, so that the job that
+builds the site has no write access:
+
+```yaml
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: Litote/ci/.github/actions/deploy-pages@<sha> # vX.Y.Z
+```
+
+In a single job, `path` uploads the site first, without its hidden files. The artifact is named after the attempt, so
+that the job can run again: `actions/deploy-pages` refuses two artifacts of the same name in a run. The job needs the same permissions and environment, and
+`contents: read` for the checkout of a private repository:
+
+```yaml
+      - id: deployment
+        uses: Litote/ci/.github/actions/deploy-pages@<sha> # vX.Y.Z
+        with:
+          path: build/dokka/html
 ```
 
 `setup-node` installs the Node.js version of `.nvmrc` (`node-version-file`), and keeps the npm cache keyed on the lock
