@@ -1400,7 +1400,7 @@ jobs:
             exit 1
           fi
 
-  # The wait of deploy-pages, without a deployment: this repository has no GitHub Pages site
+  # upload-pages and the wait of deploy-pages, without a deployment: this repository has no GitHub Pages site
   deploy-pages-wait:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1445,11 +1445,27 @@ jobs:
           fi
           test "$(wc -l < work/calls)" -eq 12
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - id: upload
+        uses: $/.github/actions/upload-pages
         with:
           path: work/site
 
       - name: Wait for a real artifact
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/actions/deploy-pages/wait-for-artifact.sh
+          ARTIFACT_NAME: ${{ steps.upload.outputs.artifact-name }}
+        run: |
+          test "$ARTIFACT_NAME" = "github-pages-$GITHUB_RUN_ATTEMPT"
+          bash .github/actions/deploy-pages/wait-for-artifact.sh
+
+      # Fails before any deployment
+      - id: empty-name
+        uses: $/.github/actions/deploy-pages
+        continue-on-error: true
+        with:
+          artifact-name: ''
+
+      - name: Check the rejected case
+        env:
+          EMPTY_NAME: ${{ steps.empty-name.outcome }}
+        run: test "$EMPTY_NAME" = failure

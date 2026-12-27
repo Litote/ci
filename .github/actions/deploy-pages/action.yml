@@ -1,7 +1,7 @@
 name: Deploy GitHub Pages
 description: >
   Deploys a site to GitHub Pages, once its artifact is listed by the GitHub API. With path, uploads the site first;
-  without it, deploys the artifact that actions/upload-pages-artifact uploaded in a former job of the run, so that the
+  without it, deploys the artifact that upload-pages uploaded in a former job of the run, so that the
   job that builds the site needs no write access. The job needs the github-pages environment and the actions: read,
   pages: write and id-token: write permissions
 
@@ -12,6 +12,12 @@ inputs:
       former job uploaded it
     required: false
     default: ''
+  artifact-name:
+    description: >
+      Name of the artifact that a former job uploaded: the artifact-name output of upload-pages. The default is the name
+      that actions/upload-pages-artifact gives. Ignored with path
+    required: false
+    default: github-pages
 
 outputs:
   page_url:
@@ -21,27 +27,25 @@ outputs:
 runs:
   using: composite
   steps:
-    # The artifacts of the former attempts stay in the run, and deploy-pages refuses two artifacts of the same name:
-    # a name per attempt lets a job that uploads the site run again
-    # https://github.com/actions/deploy-pages/issues/338
+    - name: Upload the site
+      id: upload
+      if: inputs.path != ''
+      uses: $/.github/actions/upload-pages
+      with:
+        path: ${{ inputs.path }}
+
+    # An empty name is an output that the job of upload-pages does not declare
     - name: Name the artifact
       id: artifact
       shell: bash
       env:
-        SITE_PATH: ${{ inputs.path }}
+        ARTIFACT_NAME: ${{ inputs.path != '' && steps.upload.outputs.artifact-name || inputs.artifact-name }}
       run: |
-        if [[ -n "$SITE_PATH" ]]; then
-          echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-        else
-          echo "name=github-pages" >> "$GITHUB_OUTPUT"
+        if [[ -z "$ARTIFACT_NAME" ]]; then
+          echo "::error::artifact-name is empty: does the job that uploads the site declare it in its outputs?"
+          exit 1
         fi
-
-    - name: Upload the site
-      if: inputs.path != ''
-      uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-      with:
-        name: ${{ steps.artifact.outputs.name }}
-        path: ${{ inputs.path }}
+        echo "name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
 
     # The artifact API is eventually consistent: deploy-pages may not see an artifact uploaded a moment earlier, and
     # fails without retrying. The wait reads the REST API, and deploy-pages the internal artifact service: they are
