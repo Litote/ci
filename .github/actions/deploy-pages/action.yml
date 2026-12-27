@@ -1,0 +1,38 @@
+name: Deploy GitHub Pages
+description: >
+  Deploys a site to GitHub Pages, once its artifact is listed by the GitHub API. With path, uploads the site first;
+  without it, deploys the artifact that actions/upload-pages-artifact uploaded in a former job of the run, so that the
+  job that builds the site needs no write access. The job needs the github-pages environment and the actions: read,
+  pages: write and id-token: write permissions
+
+inputs:
+  path:
+    description: Directory of the site to upload. Empty when a former job uploaded it
+    required: false
+    default: ''
+
+outputs:
+  page_url:
+    description: URL of the deployed site, for the url of the environment
+    value: ${{ steps.deployment.outputs.page_url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Upload the site
+      if: inputs.path != ''
+      uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      with:
+        path: ${{ inputs.path }}
+
+    # The artifact API is eventually consistent: deploy-pages may not see an artifact uploaded a moment earlier, and
+    # fails without retrying
+    - name: Wait for the Pages artifact
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/wait-for-artifact.sh"
+
+    - name: Deploy to GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
